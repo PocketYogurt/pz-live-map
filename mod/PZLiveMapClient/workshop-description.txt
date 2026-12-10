@@ -1,0 +1,42 @@
+PZ Live Map - Hide
+
+Choose whether you appear on the live map.
+
+WHAT THIS DOES
+
+Adds two chat commands:
+
+    /hide      stop showing me on the live map
+    /unhide    show me again
+
+Nothing else changes. You still play normally, still see the map, and other
+players are unaffected.
+
+WHY IT NEEDS A MOD AT ALL
+
+The server cannot read chat. Every chat event Project Zomboid exposes to Lua runs
+on the client, and the dedicated server handles chat natively without exposing it
+- so there is no server-side hook for a typed message. This mod intercepts the
+message before it is broadcast and forwards it to the server as a client command
+instead.
+
+The message is suppressed, not just copied: announcing "/hide" in open chat would
+defeat the point of hiding.
+
+YOUR CHOICE IS REMEMBERED
+
+Selections persist across restarts. Nothing is shared with anyone else - /hide
+takes effect immediately and the confirmation is private to you.
+
+REQUIREMENTS
+
+None. No other mods, no dependencies, no configuration.
+
+This is the optional half of PZ Live Map. It carries no server code, so it is
+harmless to leave enabled on any server - if a server does not run the PZ Live Map
+heartbeat then /hide simply has nothing to talk to and the map is unaffected.
+
+PRIVACY
+
+If you are on a server with a public live map, this is the switch that lets you
+opt out of being tracked by other players. That is what it is for.

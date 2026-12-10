@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>PZ Live Map</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  :root {
+    --chrome: rgba(14,16,20,.92);
+    --edge: #2a2f38;
+    --ink: #e6e9ee;
+    --muted: #8b93a1;
+    --accent: #2f6fd0;
+    --ease: cubic-bezier(.22,.61,.36,1);
+    --dur: 460ms;
+  }
+  html, body { height: 100%; margin: 0; overflow: hidden; background: #0e1014; }
+  body { font: 13px/1.4 system-ui, -apple-system, Segoe UI, sans-serif; }
+
+  /* Both views are stacked and crossfaded. Scaling them slightly in opposite
+     directions on swap reads as a change of perspective rather than a plain
+     fade, which is what makes the switch feel like one map rather than two
+     unrelated pages. */
+  #views { position: absolute; inset: 0; }
+  .view {
+    position: absolute; inset: 0;
+    opacity: 0;
+    transform: scale(1.035);
+    transition: opacity var(--dur) var(--ease), transform var(--dur) var(--ease);
+    pointer-events: none;
+    will-change: opacity, transform;
+    backface-visibility: hidden;
+  }
+  .view.active {
+    opacity: 1;
+    transform: scale(1);
+    pointer-events: auto;
+  }
+  .view.leaving { transform: scale(.965); }
+  .view iframe {
+    width: 100%; height: 100%; border: 0; display: block;
+    background: #0e1014;
+  }
+
+  /* Switcher: floating pill, bottom centre, clear of zmap's own toolbar and of
+     the HUD in the top-down view. */
+  #switcher {
+    position: fixed; left: 50%; bottom: 22px; z-index: 20;
+    transform: translateX(-50%);
+    display: flex; align-items: center; gap: 2px;
+    padding: 4px;
+    background: var(--chrome);
+    border: 1px solid var(--edge);
+    border-radius: 999px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.45);
+    backdrop-filter: blur(10px);
+    user-select: none;
+  }
+  #switcher .pill {
+    position: absolute; top: 4px; bottom: 4px; left: 4px;
+    width: calc(50% - 4px);
+    background: var(--accent);
+    border-radius: 999px;
+    transition: transform var(--dur) var(--ease);
+    z-index: 0;
+  }
+  #switcher[data-active="top"] .pill { transform: translateX(100%); }
+  #switcher button {
+    position: relative; z-index: 1;
+    width: 122px;
+    font: inherit; font-weight: 500;
+    color: var(--muted);
+    background: none; border: 0; border-radius: 999px;
+    padding: 7px 14px; cursor: pointer;
+    transition: color 180ms var(--ease);
+    white-space: nowrap;
+  }
+  #switcher button:hover { color: var(--ink); }
+  #switcher button[aria-selected="true"] { color: #fff; }
+  #switcher button:focus-visible {
+    outline: 2px solid #7fb0ff; outline-offset: 2px;
+  }
+
+  /* Shown only while the lazily-created view is fetching. */
+  #loading {
+    position: fixed; inset: 0; z-index: 15;
+    display: none;
+    align-items: center; justify-content: center;
+    background: rgba(14,16,20,.55);
+    backdrop-filter: blur(2px);
+    color: var(--ink);
+  }
+  #loading.on { display: flex; }
+  #loading .box {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 18px;
+    background: var(--chrome); border: 1px solid var(--edge);
+    border-radius: 10px;
+  }
+  #loading .spin {
+    width: 14px; height: 14px;
+    border: 2px solid #3a4350; border-top-color: #7fb0ff;
+    border-radius: 50%;
+    animation: spin 700ms linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    .view, #switcher .pill, #switcher button { transition-duration: 1ms; }
+    .view { transform: none; }
+    .view.leaving { transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<div id="views">
+  <!-- Isometric is the default and loads immediately. -->
+  <div class="view active" id="view-iso" data-view="iso">
+    <iframe id="frame-iso" src="/zmap/" title="Isometric map"
+            allow="fullscreen"></iframe>
+  </div>
+  <!-- Top down is built on first switch, so the initial load stays light. -->
+  <div class="view" id="view-top" data-view="top"></div>
+</div>
+
+<nav id="switcher" data-active="iso" role="tablist" aria-label="Map view">
+  <span class="pill" aria-hidden="true"></span>
+  <button type="button" role="tab" data-view="iso" aria-selected="true">Isometric</button>
+  <button type="button" role="tab" data-view="top" aria-selected="false">Top down</button>
+</nav>
+
+<div id="loading"><div class="box"><span class="spin"></span> loading view</div></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var VIEWS = { iso: "/zmap/", top: "/topdown/" };
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  var switcher = document.getElementById("switcher");
+  var buttons = Array.prototype.slice.call(
+    switcher.querySelectorAll("button[data-view]"));
+  var loading = document.getElementById("loading");
+  var current = "iso";
+  var built = { iso: true, top: false };
+  var buildPromise = null;
+
+  function panel(name) { return document.getElementById("view-" + name); }
+
+  function setPressed(active) {
+    buttons.forEach(function (b) {
+      b.setAttribute("aria-selected", String(b.dataset.view === active));
+    });
+    switcher.dataset.active = active;
+  }
+
+  /** Create the top-down iframe once, and wait for it to load. */
+  function ensureBuilt(name) {
+    if (built[name]) return Promise.resolve();
+    if (buildPromise) return buildPromise;
+
+    loading.classList.add("on");
+    buildPromise = new Promise(function (resolve) {
+      var frame = document.createElement("iframe");
+      frame.title = "Top down map";
+      frame.allow = "fullscreen";
+      frame.addEventListener("load", function () {
+        loading.classList.remove("on");
+        built[name] = true;
+        buildPromise = null;
+        resolve();
+      });
+      frame.src = VIEWS[name];
+      panel(name).appendChild(frame);
+    });
+    return buildPromise;
+  }
+
+  function show(name) {
+    if (name === current) return Promise.resolve();
+
+    var outgoing = panel(current);
+    var incoming = panel(name);
+
+    return ensureBuilt(name).then(function () {
+      // Put the hidden panel in its "about to arrive" state before revealing
+      // it, otherwise the first frame is already at rest and nothing animates.
+      incoming.classList.remove("active");
+      incoming.classList.remove("leaving");
+      void incoming.offsetWidth;
+      if (!reduced) outgoing.classList.add("leaving");
+      incoming.classList.add("active");
+
+      current = name;
+      setPressed(name);
+      if (history.replaceState) {
+        var url = new URL(location.href);
+        if (name === "iso") url.searchParams.delete("view");
+        else url.searchParams.set("view", name);
+        history.replaceState(null, "", url);
+      }
+      setTimeout(function () {
+        outgoing.classList.remove("active", "leaving");
+      }, reduced ? 0 : 480);
+    });
+  }
+
+  buttons.forEach(function (b) {
+    b.addEventListener("click", function () { show(b.dataset.view); });
+  });
+
+  // Deep link: /?view=topdown or /?view=top
+  var wanted = new URLSearchParams(location.search).get("view");
+  if (wanted === "top" || wanted === "topdown") {
+    show("top");
+  } else {
+    setPressed("iso");
+  }
+})();
+</script>
+</body>
+</html>

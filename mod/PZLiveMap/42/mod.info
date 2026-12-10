@@ -1,0 +1,3 @@
+name=PZ Live Map
+id=PZLiveMap
+description=Writes online player positions to a local file for the PZ Live Map web server. Server-side only, no client install needed.

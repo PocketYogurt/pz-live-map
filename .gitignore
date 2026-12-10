@@ -1,0 +1,31 @@
+# Generated map data - hundreds of MB, reproducible from the game files
+data/
+tiles/
+tiles-iso/
+zmapout/
+content/
+
+# Licensed game assets - never commit these
+*.pack
+texturepacks/
+
+# zmap checkout (fetched by pinned commit at build time)
+.zmap/
+
+# Build output
+dist/
+node_modules/
+__pycache__/
+*.pyc
+
+# Local config and runtime state
+config.json
+*.log
+players.json
+pzlivemap_hidden.txt
+*.vdf
+
+# Editor / OS noise
+.vscode/
+.idea/
+.DS_Store

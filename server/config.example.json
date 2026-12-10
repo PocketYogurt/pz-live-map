@@ -1,0 +1,11 @@
+{
+  "listen_addr": "127.0.0.1:8091",
+  "players_json": "./data/players.json",
+  "tiles_dir": "./tiles",
+  "frontend_dir": "./frontend",
+
+  "_comment_listen_addr": "127.0.0.1 keeps it local-only; put your reverse proxy (Caddy, Nginx, etc.) in front of it",
+  "_comment_players_json": "Point this at Zomboid/Lua/PZLiveMap/players.json wherever your PZ server's save data lives - see README for common locations",
+  "_comment_tiles_dir": "Folder of pre-rendered map tiles, see docs/tile-generation.md",
+  "_comment_frontend_dir": "The web frontend files, ships alongside the binary in releases"
+}

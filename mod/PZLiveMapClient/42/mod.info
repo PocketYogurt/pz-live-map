@@ -1,0 +1,4 @@
+name=PZ Live Map - Hide
+id=PZLiveMapClient
+description=Adds /hide and /unhide to chat so you can choose whether you appear on the PZ Live Map. Optional: the map works without this, you simply cannot hide.
+poster=poster.png
